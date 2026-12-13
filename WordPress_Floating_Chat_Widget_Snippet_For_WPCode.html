@@ -1,0 +1,307 @@
+<style>
+    #ritw-chat-launcher {
+        position: fixed;
+        bottom: 22px;
+        right: 22px;
+        z-index: 99999;
+        background: #ffffff;
+        color: #000000;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 14px;
+        font-weight: bold;
+        border: 2px solid #000000;
+        padding: 10px 16px;
+        cursor: pointer;
+    }
+
+    #ritw-chat-box {
+        display: none;
+        position: fixed;
+        bottom: 74px;
+        right: 22px;
+        width: 360px;
+        max-width: calc(100vw - 32px);
+        height: 500px;
+        max-height: calc(100vh - 100px);
+        z-index: 99999;
+        background: #ffffff;
+        color: #000000;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+        border: 2px solid #000000;
+        flex-direction: column;
+    }
+
+    #ritw-chat-header {
+        padding: 10px 12px;
+        border-bottom: 1px solid #000000;
+        font-weight: bold;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #ffffff;
+        color: #000000;
+    }
+
+    #ritw-chat-close {
+        background: #ffffff;
+        color: #000000;
+        border: 1px solid #000000;
+        font-family: Arial, Helvetica, sans-serif;
+        font-weight: bold;
+        cursor: pointer;
+        padding: 2px 7px;
+    }
+
+    #ritw-chat-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px;
+        background: #ffffff;
+        color: #000000;
+    }
+
+    .ritw-msg {
+        margin-bottom: 10px;
+        padding: 8px 10px;
+        border: 1px solid #000000;
+        background: #ffffff;
+        color: #000000;
+        line-height: 1.4;
+        word-wrap: break-word;
+    }
+
+    .ritw-msg-user {
+        margin-left: 28px;
+        border-width: 1.5px;
+    }
+
+    .ritw-msg-bot {
+        margin-right: 16px;
+    }
+
+    .ritw-card {
+        border: 1px solid #000000;
+        padding: 8px;
+        margin-top: 8px;
+        background: #ffffff;
+        color: #000000;
+    }
+
+    .ritw-card-title {
+        font-weight: bold;
+        margin-bottom: 4px;
+    }
+
+    .ritw-card-meta {
+        font-size: 12px;
+        margin-bottom: 6px;
+    }
+
+    .ritw-card-actions {
+        display: flex;
+        gap: 6px;
+    }
+
+    .ritw-btn {
+        display: inline-block;
+        padding: 5px 8px;
+        border: 1px solid #000000;
+        background: #ffffff;
+        color: #000000;
+        text-decoration: none;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 12px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    #ritw-chat-form {
+        display: flex;
+        border-top: 1px solid #000000;
+        background: #ffffff;
+    }
+
+    #ritw-chat-input {
+        flex: 1;
+        border: none;
+        padding: 10px;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+        color: #000000;
+        background: #ffffff;
+        outline: none;
+    }
+
+    #ritw-chat-send {
+        border: none;
+        border-left: 1px solid #000000;
+        background: #ffffff;
+        color: #000000;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+        font-weight: bold;
+        padding: 0 14px;
+        cursor: pointer;
+    }
+</style>
+
+<button id="ritw-chat-launcher" type="button">Find Battery / Adapter</button>
+
+<div id="ritw-chat-box">
+    <div id="ritw-chat-header">
+        <span>Laptop Parts Assistant (6M Warranty)</span>
+        <button id="ritw-chat-close" type="button">X</button>
+    </div>
+    <div id="ritw-chat-messages">
+        <div class="ritw-msg ritw-msg-bot">
+            Enter your laptop model (e.g., <strong>Latitude 5490</strong>) or battery/adapter part number (e.g.,
+            <strong>93FTF</strong>, <strong>180W 6.0mm</strong>).
+        </div>
+    </div>
+    <form id="ritw-chat-form">
+        <input id="ritw-chat-input" type="text" placeholder="Type model or part number..." required />
+        <button id="ritw-chat-send" type="submit">Send</button>
+    </form>
+</div>
+
+<script>
+    (function () {
+        const API_BASE = "https://YOUR_API_URL"; // Replace with your FastAPI server domain
+        const APP_NAME = "shop_agent";
+        const STORE_URL = "https://ramdevitworld.com";
+
+        // Persist anonymous/logged-in user & session IDs in browser storage
+        let userId = localStorage.getItem("ritw_user_id");
+        if (!userId) {
+            userId = "web_" + Math.random().toString(36).substring(2, 10);
+            localStorage.setItem("ritw_user_id", userId);
+        }
+        let sessionId = sessionStorage.getItem("ritw_session_id");
+        if (!sessionId) {
+            sessionId = "sess_" + Date.now();
+            sessionStorage.setItem("ritw_session_id", sessionId);
+        }
+        let sessionReady = false;
+
+        const launcher = document.getElementById("ritw-chat-launcher");
+        const box = document.getElementById("ritw-chat-box");
+        const closeBtn = document.getElementById("ritw-chat-close");
+        const messagesEl = document.getElementById("ritw-chat-messages");
+        const form = document.getElementById("ritw-chat-form");
+        const input = document.getElementById("ritw-chat-input");
+
+        launcher.addEventListener("click", () => {
+            box.style.display = box.style.display === "flex" ? "none" : "flex";
+            if (box.style.display === "flex") input.focus();
+        });
+        closeBtn.addEventListener("click", () => { box.style.display = "none"; });
+
+        async function ensureSession() {
+            if (sessionReady) return;
+            await fetch(`${API_BASE}/apps/${APP_NAME}/users/${userId}/sessions/${sessionId}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ state: { active_user_id: userId } })
+            });
+            sessionReady = true;
+        }
+
+        function appendMessage(text, isUser, products = []) {
+            const div = document.createElement("div");
+            div.className = "ritw-msg " + (isUser ? "ritw-msg-user" : "ritw-msg-bot");
+            div.textContent = text;
+
+            products.forEach((p) => {
+                const card = document.createElement("div");
+                card.className = "ritw-card";
+                const productUrl = p.woo_id ? `${STORE_URL}/?p=${p.woo_id}` : `${STORE_URL}/?s=${encodeURIComponent(p.sku)}`;
+                const cartUrl = p.woo_id ? `${STORE_URL}/?add-to-cart=${p.woo_id}` : productUrl;
+
+                card.innerHTML = `
+        <div class="ritw-card-title">${p.name} (${p.sku})</div>
+        <div class="ritw-card-meta">Price: ₹${p.price} | ${p.warranty || "6M WARRANTY"} | In Stock</div>
+        <div class="ritw-card-actions">
+          <a class="ritw-btn" href="${productUrl}" target="_blank" data-sku="${p.sku}" data-ev="click">View Product</a>
+          <a class="ritw-btn" href="${cartUrl}" target="_blank" data-sku="${p.sku}" data-ev="cart">Add to Cart</a>
+        </div>
+      `;
+                card.querySelectorAll("a[data-sku]").forEach((link) => {
+                    link.addEventListener("click", () => sendSilentFeedback(link.dataset.sku, link.dataset.ev));
+                });
+                div.appendChild(card);
+            });
+
+            messagesEl.appendChild(div);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        async function sendSilentFeedback(sku, eventType) {
+            try {
+                await fetch(`${API_BASE}/run`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        app_name: APP_NAME,
+                        user_id: userId,
+                        session_id: sessionId,
+                        new_message: {
+                            role: "user",
+                            parts: [{ text: `Log ${eventType} for ${sku}` }]
+                        }
+                    })
+                });
+            } catch (_) { }
+        }
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+
+            appendMessage(text, true);
+            input.value = "";
+
+            const loading = document.createElement("div");
+            loading.className = "ritw-msg ritw-msg-bot";
+            loading.textContent = "Checking compatible parts...";
+            messagesEl.appendChild(loading);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+
+            try {
+                await ensureSession();
+                const res = await fetch(`${API_BASE}/run`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        app_name: APP_NAME,
+                        user_id: userId,
+                        session_id: sessionId,
+                        new_message: { role: "user", parts: [{ text }] }
+                    })
+                });
+                const events = await res.json();
+                loading.remove();
+
+                let reply = "Please check the matching items below:";
+                let items = [];
+
+                for (const ev of events) {
+                    const parts = ev?.content?.parts || [];
+                    for (const part of parts) {
+                        if (part.functionResponse?.name === "recommend_products") {
+                            items = items.concat(part.functionResponse.response?.recommendations || []);
+                        }
+                        if (part.functionResponse?.name === "upsell_related_products") {
+                            items = items.concat(part.functionResponse.response?.upsell_items || []);
+                        }
+                        if (part.text) reply = part.text;
+                    }
+                }
+                appendMessage(reply, false, items);
+            } catch (err) {
+                loading.textContent = "Unable to connect right now. Please try again.";
+            }
+        });
+    })();
+</script>

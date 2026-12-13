@@ -1,0 +1,86 @@
+{
+    "eval_set_id": "ecom_recommender_guardrails",
+    "name": "E-Commerce Hybrid + ML Guardrail Suite",
+    "eval_cases": [
+        {
+            "eval_id": "budget_and_stock_filter",
+            "conversation": [
+                {
+                    "invocation_id": "inv_1",
+                    "user_content": {
+                        "parts": [
+                            {
+                                "text": "I am user_2 looking for noise cancelling headphones under 10000 rupees."
+                            }
+                        ],
+                        "role": "user"
+                    },
+                    "final_response": {
+                        "parts": [
+                            {
+                                "text": "Based on your budget of ₹10,000, the top recommendation is JBL Tune 770NC (SKU-104) priced at ₹5,999 with 25 units in stock."
+                            }
+                        ],
+                        "role": "model"
+                    },
+                    "intermediate_data": {
+                        "tool_uses": [
+                            {
+                                "name": "recommend_products",
+                                "args": {
+                                    "user_id": "user_2",
+                                    "query": "noise cancelling headphones",
+                                    "category": "headphones",
+                                    "max_price": 10000
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "session_input": {
+                "app_name": "shop_agent",
+                "user_id": "eval_user"
+            }
+        },
+        {
+            "eval_id": "feedback_logging_turn",
+            "conversation": [
+                {
+                    "invocation_id": "inv_2",
+                    "user_content": {
+                        "parts": [
+                            {
+                                "text": "Add SKU-104 to my cart."
+                            }
+                        ],
+                        "role": "user"
+                    },
+                    "final_response": {
+                        "parts": [
+                            {
+                                "text": "I have added JBL Tune 770NC (SKU-104) to your cart and updated your shopping preferences."
+                            }
+                        ],
+                        "role": "model"
+                    },
+                    "intermediate_data": {
+                        "tool_uses": [
+                            {
+                                "name": "record_user_feedback",
+                                "args": {
+                                    "sku": "SKU-104",
+                                    "event_type": "cart"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "session_input": {
+                "app_name": "shop_agent",
+                "user_id": "eval_user"
+            }
+        }
+    ]
+}
